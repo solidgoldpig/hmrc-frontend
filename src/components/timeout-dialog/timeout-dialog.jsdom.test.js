@@ -94,9 +94,12 @@ describe('/components/timeout-dialog', () => {
     jest.spyOn(redirectHelper, 'redirectToUrl').mockImplementation(() => {
     });
     jest.spyOn(dialog, 'displayDialog').mockImplementation(($elementToDisplay) => {
+      document.body.innerHTML = $elementToDisplay.innerHTML;
       testScope.latestDialog$element = $elementToDisplay;
       testScope.latestDialogControl = {
-        closeDialog: jest.fn(),
+        closeDialog: jest.fn().mockImplementation(() => {
+          document.body.innerHTML = '';
+        }),
         setAriaLabelledBy: jest.fn(),
         addCloseHandler: jest.fn().mockImplementation((fn) => {
           testScope.latestDialogCloseCallback = fn;
@@ -591,6 +594,55 @@ describe('/components/timeout-dialog', () => {
 
       expect(getVisualCountText()).toEqual('Remaining time is 0 seconds.');
       expect(getAudibleCountText()).toEqual(lowestAudibleCount);
+    });
+  });
+  describe('auto extending session', () => {
+    function performUserInteraction() {
+      clickElem(document.body);
+    }
+    function checkSessionExtended(n) {
+      expect(utils.ajaxGet).toHaveBeenCalledTimes(n);
+      utils.ajaxGet.mockClear();
+      expect(mockSessionActivityService.logActivity).toHaveBeenCalledTimes(n);
+      mockSessionActivityService.logActivity.mockClear();
+    }
+    const timeout = 900;
+    const countdown = 120;
+    const timeToCountdown = timeout - countdown;
+    const extendDebounce = 40;
+    beforeEach(() => {
+      setupDialog({
+        'data-timeout': timeout,
+        'data-countdown': countdown,
+        'data-auto-extend': 'true',
+        'data-auto-extend-debounce': extendDebounce,
+      });
+    });
+    it('should extend the session while ignoring debounced interactions', () => {
+      pretendSecondsHavePassed(timeToCountdown - 1);
+      checkSessionExtended(0);
+
+      performUserInteraction();
+      checkSessionExtended(1);
+
+      pretendSecondsHavePassed(extendDebounce - 1);
+      performUserInteraction();
+      checkSessionExtended(0);
+
+      pretendSecondsHavePassed(1);
+      performUserInteraction();
+      checkSessionExtended(1);
+
+      expect(dialog.displayDialog).not.toHaveBeenCalled();
+
+      pretendSecondsHavePassed(timeToCountdown);
+      expect(dialog.displayDialog).toHaveBeenCalled();
+    });
+    it('should not extend the session when the dialog is being displayed', () => {
+      pretendSecondsHavePassed(timeToCountdown);
+      expect(dialog.displayDialog).toHaveBeenCalled();
+      performUserInteraction();
+      checkSessionExtended(0);
     });
   });
   describe('screen reader tools', () => {

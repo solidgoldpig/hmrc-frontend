@@ -407,4 +407,41 @@ describe('/components/timeout-dialog', () => {
     expect(await visualCountdownFrom(background))
       .toBe('For your security, we will sign you out in 10 seconds.');
   });
+
+  describe('when auto-extend is set', () => {
+    beforeEach(async () => {
+      await renderTimeoutDialog(page, `
+        data-timeout="900"
+        data-countdown="100"
+        data-keep-alove-url="/keepalive"
+        data-sign-out-url="/timeout-reached"
+        data-auto-extend="true"
+      `);
+      await clockTickSeconds(page, 799);
+      await expect(page).not.toShowTimeoutDialog();
+    });
+    it('should not display the timeout dialog when the user clicks', async () => {
+      await page.mouse.click(1, 1);
+      await clockTickSeconds(page, 1);
+      await expect(page).not.toShowTimeoutDialog();
+    });
+    it('should not display the timeout dialog when the user moves the mouse', async () => {
+      await page.mouse.move(1, 1);
+      await clockTickSeconds(page, 1);
+      await expect(page).not.toShowTimeoutDialog();
+    });
+    it('should not display the timeout dialog when the user scrolls', async () => {
+      await page.evaluate(() => {
+        document.body.style.height = '1500px';
+        window.scrollTo(0, document.body.scrollHeight);
+      });
+      await clockTickSeconds(page, 1);
+      await expect(page).not.toShowTimeoutDialog();
+    });
+    it('should not display the timeout dialog when the user presses a key', async () => {
+      await page.keyboard.press('Space');
+      await clockTickSeconds(page, 1);
+      await expect(page).not.toShowTimeoutDialog();
+    });
+  });
 });

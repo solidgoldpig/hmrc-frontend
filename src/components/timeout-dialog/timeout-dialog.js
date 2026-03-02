@@ -11,6 +11,7 @@ function TimeoutDialog($module, $sessionActivityService) {
   const cleanupFunctions = [];
   let currentTimer;
   const sessionActivityService = $sessionActivityService;
+  let sessionHasBeenExtended = false;
 
   function init() {
     const validate = ValidateInput;
@@ -64,6 +65,8 @@ function TimeoutDialog($module, $sessionActivityService) {
       hideSignOutButton: validate.boolean(
         lookupData('data-hide-sign-out-button') || false,
       ),
+      autoExtend: validate.boolean(lookupData('data-auto-extend') || false),
+      autoExtendDebounce: (validate.int(lookupData('data-auto-extend-debounce')) || 60) * 1000,
     };
 
     // Default timeoutUrl to signOutUrl if not set
@@ -73,6 +76,10 @@ function TimeoutDialog($module, $sessionActivityService) {
     settings = mergeOptionsWithDefaults(options, localisedDefaults);
     setupDialogTimer();
     listenForSessionActivityAndResetDialogTimer();
+
+    if (settings.autoExtend) {
+      listenForUserInteractions();
+    }
   }
 
   const broadcastSessionActivity = () => {
@@ -87,6 +94,13 @@ function TimeoutDialog($module, $sessionActivityService) {
         setupDialogTimer(timeOfActivity);
       });
     }
+  };
+
+  const listenForUserInteractions = () => {
+    const eventTypes = ['mousemove', 'click', 'scroll', 'keydown'];
+    eventTypes.forEach((eventType) => {
+      window.addEventListener(eventType, registerUserInteraction, true);
+    });
   };
 
   const validateInput = (config) => {
@@ -283,6 +297,19 @@ function TimeoutDialog($module, $sessionActivityService) {
   };
 
   const getDateNow = () => Date.now();
+
+  const registerUserInteraction = () => {
+    if (isTimeoutDialogVisible() || sessionHasBeenExtended) {
+      return;
+    }
+    sessionHasBeenExtended = true;
+    setTimeout(() => {
+      sessionHasBeenExtended = false;
+    }, settings.autoExtendDebounce);
+    keepAliveAndClose();
+  };
+
+  const isTimeoutDialogVisible = () => !!document.querySelector('#hmrc-timeout-heading');
 
   const signOut = () => {
     RedirectHelper.redirectToUrl(settings.signOutUrl);
